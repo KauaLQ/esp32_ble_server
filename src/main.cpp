@@ -24,6 +24,7 @@ const int ledPin = 2;
 #define GAIN_MCP GAIN_1X
 #define RESOLUTION_MCP RESOLUTION_18_BIT
 #define MODE_MCP MODE_CONTINUOUS
+#define DIVISOR_MCP_GAIN (330.0/1330.0) // divisor de tensão da entrada do mcp
 
 Adafruit_MCP3421 mcp1;  // breakout MCP3421: sda1 scl1 v+1 vcc gnd v+2 scl2 sda2
 
@@ -47,7 +48,7 @@ class MyCharacteristicCallbacks : public BLECharacteristicCallbacks {
     if (rxValue.length() > 0) {
       uint8_t receivedValue = rxValue[0];
 
-      Serial.print("Characteristic event, written: ");
+      Serial.print("Characteristic event, escrito: ");
       Serial.println(receivedValue);
 
       if (receivedValue == 1) {
@@ -98,55 +99,56 @@ void setup() {
                       BLECharacteristic::PROPERTY_INDICATE
                     );
 
-  // Create the ON button Characteristic
+  // Cria o ON button Characteristic
   pLedCharacteristic = pService->createCharacteristic(
                       LED_CHARACTERISTIC_UUID,
                       BLECharacteristic::PROPERTY_WRITE
                     );
 
-  // Register the callback for the ON button characteristic
+  // Registra o callback para o ON button characteristic
   pLedCharacteristic->setCallbacks(new MyCharacteristicCallbacks());
 
-  // Create a BLE Descriptor
+  // Cria um BLE Descriptor
   pSensorCharacteristic->addDescriptor(new BLE2902());
   pLedCharacteristic->addDescriptor(new BLE2902());
 
-  // Start the service
+  // Inicia service
   pService->start();
 
-  // Start advertising
+  // Inicia advertising
   BLEAdvertising *pAdvertising = BLEDevice::getAdvertising();
   pAdvertising->addServiceUUID(SERVICE_UUID);
   pAdvertising->setScanResponse(false);
   pAdvertising->setMinPreferred(0x0);  // set value to 0x00 to not advertise this parameter
   BLEDevice::startAdvertising();
-  Serial.println("Waiting a client connection to notify...");
+  Serial.println("Esperando uma conexão de cliente para notificar...");
 }
 
 void loop() {
-  // notify changed value
+  // notifica a mudança de valor
   if (deviceConnected) {
     int32_t adc = mcp1.readADC();
-    float value = mcpToVoltage(adc, 1.0, RESOLUTION_MCP);
+    float v = mcpToVoltage(adc, 1.0, RESOLUTION_MCP);
+    float value = v / DIVISOR_MCP_GAIN;
+
     pSensorCharacteristic->setValue(String(value).c_str());
     pSensorCharacteristic->notify();
-    Serial.print("New value notified: ");
+    Serial.print("Novo valor notificado: ");
     Serial.println(value);
-    delay(3000); // bluetooth stack will go into congestion, if too many packets are sent, in 6 hours test i was able to go as low as 3ms
+    delay(3000); // A pilha Bluetooth entra em congestionamento se muitos pacotes forem enviados.
   }
-  // disconnecting
+  // desconectando
   if (!deviceConnected && oldDeviceConnected) {
-    Serial.println("Device disconnected.");
-    delay(500); // give the bluetooth stack the chance to get things ready
-    pServer->startAdvertising(); // restart advertising
-    Serial.println("Start advertising");
+    Serial.println("Dispositivo desconectado.");
+    delay(500); // Dê ao conjunto de protocolos Bluetooth a chance de preparar tudo.
+    pServer->startAdvertising(); // reiniciar advertising
+    Serial.println("Iniciando advertising");
     oldDeviceConnected = deviceConnected;
   }
-  // connecting
+  // conectando
   if (deviceConnected && !oldDeviceConnected) {
-    // do stuff here on connecting
     oldDeviceConnected = deviceConnected;
-    Serial.println("Device Connected");
+    Serial.println("Dispositivo Conectado");
   }
 }
 
